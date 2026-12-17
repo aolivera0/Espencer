@@ -7,7 +7,7 @@ import BalanceChart from './BalanceChart'
 import DebtTable from './DebtTable'
 import Avatar from './diarios/Avatar'
 import Chips from './diarios/Chips'
-import { IconCaretDown, IconPlus, IconShare, IconTrash } from './Icons'
+import { IconCaretDown, IconPlus, IconShare, IconTrash, IconTrend } from './Icons'
 import MoneyInput from './MoneyInput'
 
 const isoDate = (date) =>
@@ -16,6 +16,9 @@ const isoDate = (date) =>
     String(date.getMonth() + 1).padStart(2, '0'),
     String(date.getDate()).padStart(2, '0'),
   ].join('-')
+
+const isIncrease = (item) => item.kind === 'increase'
+const sumAmounts = (items) => items.reduce((sum, item) => sum + Number(item.amount || 0), 0)
 
 // Siguiente abono: 15 días después del último, o hoy si aún no hay ninguno.
 const nextPaymentDate = (last) => {
@@ -43,21 +46,26 @@ export default function DebtCard({
   const card = useRef(null)
   const confirm = useConfirm()
 
-  const total = Number(debt.total || 0)
-  const sorted = [...payments.items].sort((a, b) => a.date.localeCompare(b.date))
+  // Los movimientos son abonos (restan) o aumentos (kind 'increase', suman a la deuda).
+  const initial = Number(debt.total || 0)
+  const sorted = [...payments.items].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
+  const signed = (item) => (isIncrease(item) ? 1 : -1) * Number(item.amount || 0)
   const rows = sorted.map((payment, index) => ({
     ...payment,
-    balance: total - sorted.slice(0, index + 1).reduce((sum, item) => sum + Number(item.amount || 0), 0),
+    increase: isIncrease(payment),
+    applied: isIncrease(payment) || Boolean(payment.paid),
+    balance: initial + sorted.slice(0, index + 1).reduce((sum, item) => sum + signed(item), 0),
   }))
+  const abonos = sorted.filter((item) => !isIncrease(item))
 
-  const paidTotal = payments.items
-    .filter((payment) => payment.paid)
-    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
-  const scheduledTotal = payments.items.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+  const increasesTotal = sumAmounts(sorted.filter(isIncrease))
+  const total = initial + increasesTotal
+  const paidTotal = sumAmounts(abonos.filter((payment) => payment.paid))
+  const scheduledTotal = sumAmounts(abonos)
   const remaining = Math.max(total - paidTotal, 0)
   const paidShare = total > 0 ? (paidTotal / total) * 100 : 0
 
-  const lastPaid = [...rows].reverse().find((row) => row.paid)
+  const lastPaid = [...rows].reverse().find((row) => !row.increase && row.paid)
   const pace = lastPaid ? Number(lastPaid.amount) : 0
   const paymentsLeft = pace > 0 && remaining > 0 ? Math.ceil(remaining / pace) : null
 
@@ -68,10 +76,11 @@ export default function DebtCard({
   useEffect(() => () => onStats(debtPath, null), [debtPath, onStats])
 
   const addPayment = () => {
-    const last = payments.items.map((item) => item.date).sort().pop()
-    const amount = sorted.at(-1)?.amount ?? 0
-    payments.add({ date: nextPaymentDate(last), amount, paid: false })
+    const last = abonos.at(-1)
+    payments.add({ date: nextPaymentDate(last?.date), amount: last?.amount ?? 0, paid: false })
   }
+
+  const addIncrease = () => payments.add({ kind: 'increase', date: isoDate(new Date()), amount: 0 })
 
   const showCard = () => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -177,7 +186,7 @@ export default function DebtCard({
                   : 'Aún sin abonos'}
               </p>
               <div className="mt-8">
-                <BalanceChart total={total} rows={rows} />
+                <BalanceChart start={initial} rows={rows} />
               </div>
             </div>
 
@@ -192,15 +201,22 @@ export default function DebtCard({
                 />
               </label>
               <label className="block">
-                <span className="text-[12px] text-slate-500">Valor total</span>
+                <span className="text-[12px] text-slate-500">Valor inicial</span>
                 <div className="mt-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 focus-within:border-emerald-400/40">
                   <MoneyInput
                     value={debt.total}
                     onChange={(next) => onChange({ total: next })}
-                    ariaLabel={`Valor total de ${debt.name || 'la deuda'}`}
+                    ariaLabel={`Valor inicial de ${debt.name || 'la deuda'}`}
                     className="w-full bg-transparent text-base font-semibold tabular-nums text-white outline-none md:text-[15px]"
                   />
                 </div>
+                {increasesTotal > 0 && (
+                  <span className="mt-1.5 block text-[12px] text-slate-500">
+                    Más <span className="tabular-nums text-rose-300">{formatMoney(increasesTotal)}</span> en
+                    aumentos: la deuda va en{' '}
+                    <span className="tabular-nums text-slate-300">{formatMoney(total)}</span>.
+                  </span>
+                )}
               </label>
               <p className="text-[12px] text-slate-500">
                 {paymentsLeft === null
@@ -245,17 +261,27 @@ export default function DebtCard({
               <div>
                 <h3 className="text-[14px] font-semibold text-white">Tabla de amortización</h3>
                 <p className="mt-0.5 text-[12px] text-slate-500">
-                  El restante se calcula solo después de cada abono
+                  El restante se recalcula con cada abono y cada aumento
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={addPayment}
-                className="inline-flex items-center gap-2 self-start rounded-xl bg-emerald-400 px-3.5 py-2 text-[13px] font-semibold text-[#06120d] transition hover:bg-emerald-300 sm:self-auto"
-              >
-                <IconPlus />
-                Agregar abono
-              </button>
+              <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={addIncrease}
+                  className="inline-flex items-center gap-2 rounded-xl border border-rose-400/25 px-3.5 py-2 text-[13px] font-semibold text-rose-200 transition hover:border-rose-400/40 hover:bg-rose-400/[0.06]"
+                >
+                  <IconTrend className="h-4 w-4" />
+                  Aumentar deuda
+                </button>
+                <button
+                  type="button"
+                  onClick={addPayment}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-3.5 py-2 text-[13px] font-semibold text-[#06120d] transition hover:bg-emerald-300"
+                >
+                  <IconPlus />
+                  Agregar abono
+                </button>
+              </div>
             </div>
 
             <div className="mt-4">
@@ -272,6 +298,11 @@ export default function DebtCard({
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3.5 py-3">
                 <p className="text-[11px] text-slate-500">Deuda total</p>
                 <p className="mt-1 text-[16px] font-semibold tabular-nums text-white">{formatMoney(total)}</p>
+                {increasesTotal > 0 && (
+                  <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">
+                    {formatMoney(initial)} + {formatMoney(increasesTotal)} en aumentos
+                  </p>
+                )}
               </div>
               <div className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.05] px-3.5 py-3">
                 <p className="text-[11px] text-emerald-200/60">Pagado</p>

@@ -66,15 +66,17 @@ export default function useDebtGoals(uid, monthId, householdId) {
     () =>
       debts
         .flatMap((debt) =>
-          (payments[`${monthId}/${debt.path}`] ?? []).map((payment) => ({
-            id: `debt-${debt.path}-${payment.id}`,
-            concept: `Abono · ${debt.name || 'Deuda sin nombre'}`,
-            amount: Number(payment.amount) || 0,
-            category: 'Deudas',
-            done: Boolean(payment.paid),
-            date: payment.date,
-            linked: { paymentPath: `${debt.path}/payments/${payment.id}` },
-          })),
+          (payments[`${monthId}/${debt.path}`] ?? [])
+            .filter((payment) => payment.kind !== 'increase')
+            .map((payment) => ({
+              id: `debt-${debt.path}-${payment.id}`,
+              concept: `Abono · ${debt.name || 'Deuda sin nombre'}`,
+              amount: Number(payment.amount) || 0,
+              category: 'Deudas',
+              done: Boolean(payment.paid),
+              date: payment.date,
+              linked: { paymentPath: `${debt.path}/payments/${payment.id}` },
+            })),
         )
         .sort((a, b) => a.date.localeCompare(b.date)),
     [debts, payments, monthId],

@@ -38,7 +38,9 @@ async function loadDebtPayments(debtPaths, id) {
     ),
   )
   return lists.reduce(
-    (total, list) => total + list.docs.reduce((sum, item) => sum + (Number(item.data().amount) || 0), 0),
+    (total, list) => total + list.docs
+        .filter((item) => item.data().kind !== 'increase')
+        .reduce((sum, item) => sum + (Number(item.data().amount) || 0), 0),
     0,
   )
 }

@@ -13,7 +13,7 @@ App para registrar y controlar gastos financieros personales, con inicio de sesi
 - Dashboard: ingresos, gastos fijos, objetivos y libre del mes, dona de reparto, gastos por categoría, por pagar, e historial de los últimos meses con promedios y gráficas.
 - Presupuesto: gastos del mes editables, estado de pago y totales recalculados.
 - Objetivos: metas de ahorro, inversión y deudas por mes. Los abonos de las deudas con fecha en el mes aparecen solos como objetivos de categoría Deudas, con el estado sincronizado.
-- Deudas: varias deudas, cada una con su tabla de amortización, gráfico de saldo y ritmo de pago. Pueden ser personales o compartidas con el hogar; en las compartidas todos los miembros editan los abonos en tiempo real y se elige quién paga las cuotas (sus abonos aparecen en los Objetivos de esa persona).
+- Deudas: varias deudas, cada una con su tabla de amortización, gráfico de saldo y ritmo de pago. Además de abonos, se pueden registrar aumentos (la deuda sube en ese valor; no cuentan en Objetivos). Pueden ser personales o compartidas con el hogar; en las compartidas todos los miembros editan los abonos en tiempo real y se elige quién paga las cuotas (sus abonos aparecen en los Objetivos de esa persona).
 - Gastos diarios (compartidos, página de inicio): un hogar con invitación por enlace donde los miembros registran compras en tiempo real, dividen cada gasto, marcan quién ya pagó su parte y registran abonos. Muestra el balance acumulado entre los miembros.
 
 Un selector de mes permite navegar entre meses; un mes vacío puede copiarse del anterior.
@@ -31,7 +31,7 @@ users/{uid}/months/{AAAA-MM}                 ingresos
 users/{uid}/months/{AAAA-MM}/expenses/{id}   concepto, presupuesto, pagado, categoría
 users/{uid}/months/{AAAA-MM}/goals/{id}      concepto, monto, categoría, cumplido
 users/{uid}/debts/{id}                       nombre, total
-users/{uid}/debts/{id}/payments/{id}         fecha, monto, pagado
+users/{uid}/debts/{id}/payments/{id}         fecha, monto, pagado, tipo (abono o aumento)
 
 households/{hid}                             nombre, creador
 households/{hid}/members/{uid}               apodo, foto, rol
