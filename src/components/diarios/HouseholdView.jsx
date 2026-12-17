@@ -19,7 +19,13 @@ const card = 'rounded-2xl border border-white/[0.06] bg-[#0f1117] p-5'
 
 const sum = (items, pick) => items.reduce((total, item) => total + (Number(pick(item)) || 0), 0)
 
-function BalanceCard({ detail, me, other, nameOf, onSettle }) {
+// Último día del mes 'YYYY-MM' en formato ISO.
+const monthEndIso = (id) => {
+  const [year, month] = id.split('-').map(Number)
+  return `${id}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`
+}
+
+function BalanceCard({ detail, previousNet, monthLabel, settleDate, me, other, nameOf, onSettle }) {
   const name = nameOf(other)
   const owed = Math.abs(detail.net)
   const headline =
@@ -35,10 +41,16 @@ function BalanceCard({ detail, me, other, nameOf, onSettle }) {
     { label: `Abonos tuyos a ${name}`, value: detail.paidByMe },
     { label: `Abonos de ${name} a ti`, value: detail.paidByThem },
   ].filter((row) => row.value > 0)
+  const carried =
+    previousNet === 0
+      ? null
+      : previousNet > 0
+        ? `Venías debiéndole ${formatMoney(previousNet)} de meses anteriores`
+        : `${name} venía debiéndote ${formatMoney(-previousNet)} de meses anteriores`
 
   return (
     <section className={`${card} ${detail.net === 0 ? '' : detail.net > 0 ? 'border-amber-400/20' : 'border-emerald-400/20'}`}>
-      <p className="text-[12px] text-slate-500">Balance acumulado</p>
+      <p className="text-[12px] text-slate-500">Balance acumulado a {monthLabel.toLowerCase()}</p>
       <p
         className={`mt-1 text-[22px] font-semibold tracking-tight sm:text-[26px] ${
           detail.net === 0 ? 'text-white' : detail.net > 0 ? 'text-amber-300' : 'text-emerald-300'
@@ -56,6 +68,7 @@ function BalanceCard({ detail, me, other, nameOf, onSettle }) {
           ))}
         </dl>
       )}
+      {carried && <p className="mt-3 text-[12px] text-slate-500">{carried}</p>}
       {detail.net !== 0 && (
         <button
           type="button"
@@ -64,7 +77,7 @@ function BalanceCard({ detail, me, other, nameOf, onSettle }) {
               fromId: detail.net > 0 ? me : other,
               toId: detail.net > 0 ? other : me,
               amount: owed,
-              date: todayIso(),
+              date: settleDate,
               note: 'Saldo',
             })
           }
@@ -89,7 +102,21 @@ export default function HouseholdView({ user, householdId, household, members, m
   const nameOf = (id) => byId[id]?.nickname || 'Ex miembro'
   const shortName = (id) => (id === me ? 'Tú' : nameOf(id))
   const others = members.filter((member) => member.id !== me)
-  const defaultDate = month.id === currentMonthId() ? todayIso() : `${month.id}-01`
+  const thisMonth = currentMonthId()
+  const defaultDate = month.id === thisMonth ? todayIso() : `${month.id}-01`
+  // El pago para saldar se fecha dentro del mes que se ve, para que su balance quede en cero.
+  const settleDate = month.id === thisMonth ? todayIso() : month.id < thisMonth ? monthEndIso(month.id) : defaultDate
+
+  // Balance acumulado hasta el cierre del mes seleccionado (y el que venía de meses anteriores).
+  const upTo = (items, inclusive) =>
+    items.filter((item) => {
+      const itemMonth = item.date?.slice(0, 7)
+      return itemMonth && (inclusive ? itemMonth <= month.id : itemMonth < month.id)
+    })
+  const expensesToDate = upTo(expenses.items, true)
+  const settlementsToDate = upTo(settlements.items, true)
+  const expensesBefore = upTo(expenses.items, false)
+  const settlementsBefore = upTo(settlements.items, false)
 
   const monthExpenses = expenses.items
     .filter((item) => item.date?.startsWith(month.id))
@@ -201,7 +228,10 @@ export default function HouseholdView({ user, householdId, household, members, m
               me={me}
               other={other.id}
               nameOf={nameOf}
-              detail={pairDetail(expenses.items, settlements.items, me, other.id)}
+              monthLabel={month.label}
+              settleDate={settleDate}
+              detail={pairDetail(expensesToDate, settlementsToDate, me, other.id)}
+              previousNet={pairDetail(expensesBefore, settlementsBefore, me, other.id).net}
               onSettle={(initial) => setSettlementSheet(initial)}
             />
           ))}

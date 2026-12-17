@@ -79,6 +79,15 @@ service cloud.firestore {
       match /settlements/{id} {
         allow read, write: if isMember(hid);
       }
+
+      // Deudas compartidas y sus abonos (tabla de amortización).
+      match /debts/{debtId} {
+        allow read, write: if isMember(hid);
+
+        match /payments/{paymentId} {
+          allow read, write: if isMember(hid);
+        }
+      }
     }
 
     // Todo lo demás queda denegado.

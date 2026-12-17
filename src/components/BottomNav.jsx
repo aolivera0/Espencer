@@ -1,9 +1,9 @@
 import { IconCard, IconCart, IconDashboard, IconReceipt, IconTarget } from './Icons'
 
 const items = [
+  { key: 'diarios', label: 'Diarios', icon: IconCart },
   { key: 'dashboard', label: 'Resumen', icon: IconDashboard },
   { key: 'presupuesto', label: 'Presupuesto', icon: IconReceipt },
-  { key: 'diarios', label: 'Diarios', icon: IconCart },
   { key: 'objetivos', label: 'Objetivos', icon: IconTarget },
   { key: 'deudas', label: 'Deudas', icon: IconCard },
 ]
