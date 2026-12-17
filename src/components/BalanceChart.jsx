@@ -3,8 +3,12 @@ import { formatMoney } from '../data/mock'
 const W = 600
 const H = 200
 
-export default function BalanceChart({ total, rows }) {
-  if (rows.length === 0 || total <= 0) {
+// start: saldo inicial. Cada fila trae su saldo después del movimiento y si ya se aplicó
+// (abono pagado o aumento); los aumentos hacen subir la línea.
+export default function BalanceChart({ start, rows }) {
+  const balances = [start, ...rows.map((row) => Math.max(row.balance, 0))]
+  const top = Math.max(...balances)
+  if (rows.length === 0 || top <= 0) {
     return (
       <p className="py-10 text-center text-[13px] text-slate-500">
         Agrega abonos para ver la evolución del saldo.
@@ -12,12 +16,11 @@ export default function BalanceChart({ total, rows }) {
     )
   }
 
-  const balances = [total, ...rows.map((row) => Math.max(row.balance, 0))]
   const x = (index) => (index / (balances.length - 1)) * W
-  const y = (value) => H - (value / total) * H
+  const y = (value) => H - (value / top) * H
   const point = (index) => `${x(index)},${y(balances[index])}`
 
-  const lastPaid = rows.reduce((last, row, index) => (row.paid ? index + 1 : last), 0)
+  const lastPaid = rows.reduce((last, row, index) => (row.applied ? index + 1 : last), 0)
   const solid = balances.slice(0, lastPaid + 1).map((_, index) => point(index))
   const planned = balances.slice(lastPaid).map((_, index) => point(index + lastPaid))
   const area = `${solid.join(' ')} ${x(lastPaid)},${H} 0,${H}`
@@ -29,7 +32,7 @@ export default function BalanceChart({ total, rows }) {
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label={`Saldo de la deuda: de ${formatMoney(total)} a ${formatMoney(balances[balances.length - 1])}`}
+          aria-label={`Saldo de la deuda: de ${formatMoney(start)} a ${formatMoney(balances[balances.length - 1])}`}
           className="h-full w-full overflow-visible"
         >
           {[0, 0.5, 1].map((fraction) => (
@@ -67,7 +70,7 @@ export default function BalanceChart({ total, rows }) {
           )}
         </svg>
         <span className="absolute left-0 top-0 -translate-y-full pb-1 text-[11px] tabular-nums text-slate-500">
-          {formatMoney(total)}
+          {formatMoney(top)}
         </span>
       </div>
       <figcaption className="mt-3 flex items-center justify-between gap-3 text-[12px] text-slate-400">
