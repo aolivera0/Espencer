@@ -7,6 +7,7 @@ import MonthSwitcher from './components/MonthSwitcher'
 import Sidebar from './components/Sidebar'
 import { useAuth } from './context/auth'
 import useDebtGoals from './hooks/useDebtGoals'
+import useHousehold from './hooks/useHousehold'
 import useHistory from './hooks/useHistory'
 import useMonthData from './hooks/useMonthData'
 import { clearInviteFromUrl, readInviteFromUrl } from './lib/household'
@@ -20,7 +21,7 @@ import Presupuesto from './pages/Presupuesto'
 
 export default function Workspace() {
   const { user } = useAuth()
-  const [page, setPage] = useState('dashboard')
+  const [page, setPage] = useState('diarios')
   const [menuOpen, setMenuOpen] = useState(false)
   const [monthId, setMonthId] = useState(currentMonthId)
   const [invite, setInvite] = useState(readInviteFromUrl)
@@ -28,8 +29,11 @@ export default function Workspace() {
   const month = useMemo(() => describeMonth(monthId), [monthId])
   const previous = useMemo(() => describeMonth(shiftMonth(monthId, -1)), [monthId])
   const data = useMonthData(user.uid, monthId)
-  const history = useHistory(user.uid, monthId)
-  const debtGoals = useDebtGoals(user.uid, monthId)
+  // El hogar se comparte entre Gastos diarios y Deudas (y sus abonos en Objetivos).
+  const household = useHousehold(user.uid)
+  const householdId = household.householdId && !household.removed ? household.householdId : null
+  const history = useHistory(user.uid, monthId, householdId)
+  const debtGoals = useDebtGoals(user.uid, monthId, householdId)
 
   // Objetivos del mes: los propios más los abonos de deudas con fecha en el mes.
   const goals = useMemo(() => [...data.goals, ...debtGoals.goals], [data.goals, debtGoals.goals])
@@ -139,8 +143,8 @@ export default function Workspace() {
                 onAdd={data.addGoal}
               />
             )}
-            {page === 'deudas' && <Deudas />}
-            {page === 'diarios' && <Diarios month={month} />}
+            {page === 'deudas' && <Deudas household={household} onNavigate={setPage} />}
+            {page === 'diarios' && <Diarios month={month} household={household} />}
           </div>
         </main>
       </div>

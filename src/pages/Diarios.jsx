@@ -1,12 +1,10 @@
 import HouseholdSetup from '../components/diarios/HouseholdSetup'
 import HouseholdView from '../components/diarios/HouseholdView'
 import { useAuth } from '../context/auth'
-import useHousehold from '../hooks/useHousehold'
 import { forgetHousehold } from '../lib/household'
 
-export default function Diarios({ month }) {
+export default function Diarios({ month, household: state }) {
   const { user } = useAuth()
-  const state = useHousehold(user.uid)
 
   if (state.loading) {
     return (

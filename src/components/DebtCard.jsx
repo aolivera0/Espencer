@@ -5,7 +5,9 @@ import { deleteDebt } from '../lib/debtActions'
 import { formatDate, formatMoney, formatPercent } from '../data/mock'
 import BalanceChart from './BalanceChart'
 import DebtTable from './DebtTable'
-import { IconCaretDown, IconPlus, IconTrash } from './Icons'
+import Avatar from './diarios/Avatar'
+import Chips from './diarios/Chips'
+import { IconCaretDown, IconPlus, IconShare, IconTrash } from './Icons'
 import MoneyInput from './MoneyInput'
 
 const isoDate = (date) =>
@@ -22,8 +24,21 @@ const nextPaymentDate = (last) => {
   return isoDate(next)
 }
 
-export default function DebtCard({ uid, debt, defaultOpen, scrollOnMount, onChange, onStats }) {
-  const payments = useCollection(`users/${uid}/debts/${debt.id}/payments`)
+// members solo llega en las deudas del hogar; onMove la pasa entre lo personal y el hogar.
+export default function DebtCard({
+  uid,
+  debtPath,
+  debt,
+  members,
+  onMove,
+  defaultOpen,
+  scrollOnMount,
+  onChange,
+  onStats,
+}) {
+  const payments = useCollection(`${debtPath}/payments`)
+  const shared = Boolean(members)
+  const owner = shared ? members.find((member) => member.id === debt.ownerId) : null
   const [open, setOpen] = useState(defaultOpen)
   const card = useRef(null)
   const confirm = useConfirm()
@@ -47,10 +62,10 @@ export default function DebtCard({ uid, debt, defaultOpen, scrollOnMount, onChan
   const paymentsLeft = pace > 0 && remaining > 0 ? Math.ceil(remaining / pace) : null
 
   useEffect(() => {
-    onStats(debt.id, { total, paid: paidTotal, remaining })
-  }, [debt.id, total, paidTotal, remaining, onStats])
+    onStats(debtPath, { total, paid: paidTotal, remaining })
+  }, [debtPath, total, paidTotal, remaining, onStats])
 
-  useEffect(() => () => onStats(debt.id, null), [debt.id, onStats])
+  useEffect(() => () => onStats(debtPath, null), [debtPath, onStats])
 
   const addPayment = () => {
     const last = payments.items.map((item) => item.date).sort().pop()
@@ -75,11 +90,13 @@ export default function DebtCard({ uid, debt, defaultOpen, scrollOnMount, onChan
   const remove = async () => {
     const accepted = await confirm({
       title: `¿Eliminar ${debt.name || 'esta deuda'}?`,
-      message: `Se eliminará la deuda junto con sus ${payments.items.length} abonos, y también saldrán de Objetivos. No se puede deshacer.`,
+      message: shared
+        ? `Se eliminará la deuda con sus ${payments.items.length} abonos para todos los miembros del hogar, y también saldrán de Objetivos. No se puede deshacer.`
+        : `Se eliminará la deuda junto con sus ${payments.items.length} abonos, y también saldrán de Objetivos. No se puede deshacer.`,
     })
     if (!accepted) return
     try {
-      await deleteDebt(uid, debt.id)
+      await deleteDebt(debtPath)
     } catch (error) {
       console.error('No se pudo eliminar la deuda', error)
     }
@@ -101,8 +118,15 @@ export default function DebtCard({ uid, debt, defaultOpen, scrollOnMount, onChan
             className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? '' : '-rotate-90'}`}
           />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-semibold text-white">
-              {debt.name || 'Deuda sin nombre'}
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-[15px] font-semibold text-white">
+                {debt.name || 'Deuda sin nombre'}
+              </span>
+              {owner && (
+                <span title={`Paga ${owner.id === uid ? 'tú' : owner.nickname}`} className="shrink-0">
+                  <Avatar member={owner} size="h-5 w-5" />
+                </span>
+              )}
             </span>
             <span className="mt-1 flex min-w-0 items-center gap-2 sm:gap-3">
               <span className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-white/[0.06] sm:w-40">
@@ -185,6 +209,34 @@ export default function DebtCard({ uid, debt, defaultOpen, scrollOnMount, onChan
                     : 'Marca un abono como pagado para estimar cuántos faltan.'
                   : `Faltan ≈ ${paymentsLeft} abonos al ritmo de ${formatMoney(pace)}.`}
               </p>
+              {shared && (
+                <div>
+                  <Chips
+                    label="Quién paga las cuotas"
+                    value={debt.ownerId}
+                    options={members.map((member) => ({
+                      value: member.id,
+                      label: member.id === uid ? 'Tú' : member.nickname,
+                    }))}
+                    onChange={(ownerId) => onChange({ ownerId })}
+                  />
+                  <p className="mt-1.5 text-[12px] text-slate-500">
+                    {owner
+                      ? 'Sus abonos aparecen en los Objetivos de esa persona.'
+                      : 'Quien la pagaba ya no está en el hogar: elige a alguien.'}
+                  </p>
+                </div>
+              )}
+              {onMove && (
+                <button
+                  type="button"
+                  onClick={onMove}
+                  className="inline-flex h-9 items-center gap-2 rounded-xl border border-white/[0.1] px-3 text-[13px] font-medium text-slate-300 transition hover:border-white/[0.2] hover:text-white"
+                >
+                  <IconShare className="h-4 w-4" />
+                  {shared ? 'Pasar a mis deudas personales' : 'Compartir con el hogar'}
+                </button>
+              )}
             </div>
           </div>
 
